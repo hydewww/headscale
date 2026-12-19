@@ -125,20 +125,22 @@ func TestDNSPodAPIErrors(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
-		name, action, body, code, requestID string
+		name, action, body, code, message, requestID string
 	}{
 		{
 			name:      "create refused",
 			action:    "CreateRecord",
-			body:      `{"Response":{"Error":{"Code":"UnauthorizedOperation","Message":"marker-secret"},"RequestId":"create-denied"}}`,
+			body:      `{"Response":{"Error":{"Code":"UnauthorizedOperation","Message":"permission denied"},"RequestId":"create-denied"}}`,
 			code:      "UnauthorizedOperation",
+			message:   "permission denied",
 			requestID: "create-denied",
 		},
 		{
 			name:      "delete business error in HTTP 200",
 			action:    "DeleteRecord",
-			body:      `{"Response":{"Error":{"Code":"FailedOperation","Message":"marker-secret"},"RequestId":"delete-failed"}}`,
+			body:      `{"Response":{"Error":{"Code":"FailedOperation","Message":"record is locked"},"RequestId":"delete-failed"}}`,
 			code:      "FailedOperation",
+			message:   "record is locked",
 			requestID: "delete-failed",
 		},
 		{
@@ -171,8 +173,8 @@ func TestDNSPodAPIErrors(t *testing.T) {
 
 			got, err := call(t.Context(), "example.com.", records)
 			require.ErrorContains(t, err, test.code)
+			require.ErrorContains(t, err, test.message)
 			require.ErrorContains(t, err, test.requestID)
-			assert.NotContains(t, err.Error(), "marker-secret")
 			assert.Empty(t, got)
 		})
 	}

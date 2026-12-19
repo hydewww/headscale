@@ -10,7 +10,6 @@ import (
 
 	"github.com/libdns/libdns"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
-	tcerr "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/errors"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/profile"
 	dnspod "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/dnspod/v20210323"
 )
@@ -55,7 +54,7 @@ func (p *dnsPod) AppendRecords(
 ) ([]libdns.Record, error) {
 	client, err := p.client()
 	if err != nil {
-		return nil, dnsPodError("initializing DNSPod", err)
+		return nil, fmt.Errorf("initializing DNSPod: %w", err)
 	}
 
 	appended := make([]libdns.Record, 0, len(records))
@@ -77,7 +76,7 @@ func (p *dnsPod) AppendRecords(
 
 		resp, err := client.CreateRecordWithContext(ctx, req)
 		if err != nil {
-			return appended, dnsPodError("DNSPod CreateRecord", err)
+			return appended, fmt.Errorf("DNSPod CreateRecord: %w", err)
 		}
 
 		if resp.Response == nil {
@@ -115,7 +114,7 @@ func (p *dnsPod) DeleteRecords(
 ) ([]libdns.Record, error) {
 	client, err := p.client()
 	if err != nil {
-		return nil, dnsPodError("initializing DNSPod", err)
+		return nil, fmt.Errorf("initializing DNSPod: %w", err)
 	}
 
 	deleted := make([]libdns.Record, 0, len(records))
@@ -136,7 +135,7 @@ func (p *dnsPod) DeleteRecords(
 
 		resp, err := client.DeleteRecordWithContext(ctx, req)
 		if err != nil {
-			return deleted, dnsPodError("DNSPod DeleteRecord", err)
+			return deleted, fmt.Errorf("DNSPod DeleteRecord: %w", err)
 		}
 
 		if resp.Response == nil {
@@ -147,28 +146,4 @@ func (p *dnsPod) DeleteRecords(
 	}
 
 	return deleted, nil
-}
-
-func dnsPodError(action string, err error) error {
-	// The SDK's messages may contain response bodies or transport details.
-	if apiErr, ok := errors.AsType[*tcerr.TencentCloudSDKError](err); ok {
-		err = tcerr.NewTencentCloudSDKErrorWithCause(
-			apiErr.Code,
-			"",
-			apiErr.RequestId,
-			contextError(err),
-		)
-	}
-
-	return fmt.Errorf("%s: %w", action, err)
-}
-
-func contextError(err error) error {
-	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
-		if errors.Is(err, cause) {
-			return cause
-		}
-	}
-
-	return nil
 }

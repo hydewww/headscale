@@ -283,8 +283,6 @@ dns:
       secret_key: "file:/run/secrets/dnspod-secret-key"
 ```
 
-The offline configuration check validates the settings. Headscale reads the credential files at startup.
-
 Headscale creates TXT records on the default line and deletes each record by its DNSPod record ID. It uses a TTL of at
 least 600 seconds, the [minimum on DNSPod's free plan](https://cloud.tencent.com/document/product/302/9072). The first
 challenge can proceed after its TXT record propagates. A later challenge for the same name can wait about ten minutes for
