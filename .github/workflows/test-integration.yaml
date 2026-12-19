@@ -286,6 +286,7 @@ jobs:
           - TestAuthWebFlowReloginExpiredNode
           - TestAuthWebFlowLogoutAndReloginNewUser
           - TestAuthWebFlowPageCommand
+          - TestTailscaleCertDNSPod
           - TestTailscaleCert
           - TestTLSCertificateReload
           - TestApiKeyCommand

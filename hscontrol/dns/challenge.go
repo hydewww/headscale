@@ -20,7 +20,7 @@ var (
 )
 
 const (
-	// ChallengeTTL is the TTL of every challenge record headscale writes.
+	// ChallengeTTL is the TTL headscale requests when writing a challenge.
 	ChallengeTTL = time.Minute
 	// challengeLifetime outlives both authorizations of a wildcard order
 	// and the CA's validation retries. A retry of the same order resends
@@ -40,9 +40,9 @@ const (
 
 // Challenges publishes ACME DNS-01 TXT values through a [Provider] and
 // removes them again. Clients never ask for removal, so every value is
-// deleted [challengeLifetime], plus the propagation timeout, after it was
-// last published, or on [Challenges.Close]. Nothing is persisted: a crash,
-// or a failed delete, leaves a few random TXT values behind.
+// deleted once its time for propagation, cache expiry and validation has
+// elapsed, or on [Challenges.Close]. Nothing is persisted: a crash, or a
+// failed delete, leaves a few random TXT values behind.
 type Challenges struct {
 	provider Provider
 	zone     string
@@ -79,6 +79,21 @@ type challengeValue struct {
 	expires time.Time
 	// shownAt is when Present returned, or will return, for this value.
 	shownAt time.Time
+}
+
+func (v *challengeValue) cacheLifetime() time.Duration {
+	ttl := v.record.RR().TTL
+	if ttl <= 0 {
+		ttl = ChallengeTTL
+	}
+
+	return ttl + caLookupDelay
+}
+
+func (v *challengeValue) keepUntil(at time.Time) {
+	if at.After(v.expires) {
+		v.expires = at
+	}
 }
 
 // NewChallenges returns a [Challenges] writing into zone. Present waits up
@@ -144,7 +159,7 @@ func (c *Challenges) Present(
 	// headscale call the provider without bound. A success restarts the
 	// lifetime, which is the CA's window to validate.
 	if v, ok := c.values[k]; ok && err == nil {
-		v.expires = time.Now().Add(c.lifetime)
+		v.keepUntil(time.Now().Add(max(c.lifetime, v.cacheLifetime())))
 	}
 
 	return err
@@ -173,7 +188,7 @@ func (c *Challenges) append(ctx context.Context, owner uint64, k challengeKey) e
 
 	if ok {
 		v.owner = owner
-		v.expires = time.Now().Add(c.lifetime)
+		v.keepUntil(time.Now().Add(c.lifetime))
 		c.waiting[owner]++
 
 		return nil
@@ -241,15 +256,24 @@ func (c *Challenges) show(k challengeKey) time.Time {
 
 	at := time.Now()
 
+	value := c.values[k]
+	if value != nil && value.shownAt.After(at) {
+		return value.shownAt
+	}
+
 	for other, v := range c.values {
-		expired := v.shownAt.Add(ChallengeTTL + caLookupDelay)
-		if other.fqdn == k.fqdn && other != k && expired.After(at) {
-			at = expired
+		if other.fqdn == k.fqdn && other != k {
+			if expires := v.shownAt.Add(v.cacheLifetime()); expires.After(at) {
+				at = expires
+			}
 		}
 	}
 
-	if v, ok := c.values[k]; ok {
-		v.shownAt = at
+	if value != nil {
+		value.shownAt = at
+		// A queued value needs its full time for validation and can itself
+		// block later values until the CA's cache has expired.
+		value.keepUntil(at.Add(max(c.lifetime, value.cacheLifetime())))
 	}
 
 	return at

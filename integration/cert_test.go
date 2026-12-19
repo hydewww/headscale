@@ -90,7 +90,7 @@ func TestTailscaleCert(t *testing.T) {
 	require.NoError(t, err)
 
 	tsigKey := base64.StdEncoding.EncodeToString([]byte("headscale-integration-tsig-key"))
-	zone := startUpdateDNS(t, "headscale.", tsigKey)
+	zone := startUpdateDNS(t, map[string]string{"headscale.": tsigKey}, 60)
 	directoryURL, pebbleCA, issuerRoot := startPebble(t, zone, suiteIP)
 
 	err = scenario.CreateHeadscaleEnv(
@@ -316,18 +316,18 @@ func suiteAddrIn(network *dockertest.Network) (string, error) {
 	return "", errNoSuiteAddr
 }
 
-// updateDNS is an authoritative DNS server for one zone that accepts
-// RFC 2136 updates signed with a TSIG key, like a BIND zone with an
-// update-policy, so an issued certificate proves headscale signs them. It
-// serves TCP only: both rfc2136 and Pebble use TCP.
+// updateDNS answers Pebble's TXT lookups. It also accepts RFC 2136 updates
+// signed with a configured TSIG key. Both RFC 2136 and Pebble use TCP.
 type updateDNS struct {
 	addr, port string
+	ttl        uint32
 
-	mu  sync.Mutex
-	txt map[string][]string
+	mu       sync.Mutex
+	txt      map[string][]string
+	answered map[string]int
 }
 
-func startUpdateDNS(t *testing.T, keyName, key string) *updateDNS {
+func startUpdateDNS(t *testing.T, tsigSecrets map[string]string, ttl uint32) *updateDNS {
 	t.Helper()
 
 	ln, err := net.Listen("tcp", ":0") //nolint:noctx,gosec // containers must reach it
@@ -337,13 +337,15 @@ func startUpdateDNS(t *testing.T, keyName, key string) *updateDNS {
 	require.NoError(t, err)
 
 	z := &updateDNS{
-		addr: net.JoinHostPort("127.0.0.1", port),
-		port: port,
-		txt:  map[string][]string{},
+		addr:     net.JoinHostPort("127.0.0.1", port),
+		port:     port,
+		ttl:      ttl,
+		txt:      map[string][]string{},
+		answered: map[string]int{},
 	}
 	srv := &dns.Server{
 		Listener:   ln,
-		TsigSecret: map[string]string{keyName: key},
+		TsigSecret: tsigSecrets,
 		Handler:    z,
 		// The default rejects UPDATE as not implemented.
 		MsgAcceptFunc: func(dns.Header) dns.MsgAcceptAction { return dns.MsgAccept },
@@ -403,13 +405,18 @@ func (z *updateDNS) ServeDNS(w dns.ResponseWriter, r *dns.Msg) {
 			continue
 		}
 
-		for _, v := range z.txt[strings.ToLower(q.Name)] {
+		name := strings.ToLower(q.Name)
+		if len(z.txt[name]) > 0 {
+			z.answered[name]++
+		}
+
+		for _, v := range z.txt[name] {
 			m.Answer = append(m.Answer, &dns.TXT{
 				Hdr: dns.RR_Header{
 					Name:   q.Name,
 					Rrtype: dns.TypeTXT,
 					Class:  dns.ClassINET,
-					Ttl:    60,
+					Ttl:    z.ttl,
 				},
 				Txt: []string{v},
 			})
@@ -498,8 +505,8 @@ func withFinalizeLocation(next http.Handler) http.Handler {
 	})
 }
 
-// selfSignedCert returns a certificate for ip that is its own CA.
-func selfSignedCert(t *testing.T, ip string) (tls.Certificate, []byte) {
+// selfSignedCert returns a certificate for host that is its own CA.
+func selfSignedCert(t *testing.T, host string) (tls.Certificate, []byte) {
 	t.Helper()
 
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -507,14 +514,18 @@ func selfSignedCert(t *testing.T, ip string) (tls.Certificate, []byte) {
 
 	tmpl := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "pebble"},
-		IPAddresses:           []net.IP{net.ParseIP(ip)},
+		Subject:               pkix.Name{CommonName: host},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(24 * time.Hour),
 		IsCA:                  true,
 		BasicConstraintsValid: true,
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		tmpl.IPAddresses = []net.IP{ip}
+	} else {
+		tmpl.DNSNames = []string{host}
 	}
 
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)

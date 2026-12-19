@@ -263,6 +263,33 @@ its own registration:
     - A single account (`username`, `password`, `subdomain` and `server_url` instead of `config`) only serves
       Headscale's own certificate. Headscale refuses to start if it is used together with `dns.certificates.enabled`.
 
+### DNSPod
+
+Use a Tencent Cloud API key for a CAM principal whose policy grants only `dnspod:CreateRecord` and `dnspod:DeleteRecord`
+for the DNSPod Domain ID of your zone. For node certificates, `dns.base_domain` is the suffix of your node names and
+`dns.certificates.zone` is the zone managed by DNSPod.
+
+```yaml title="config.yaml"
+dns:
+  magic_dns: true
+  base_domain: tailnet.example.com
+  certificates:
+    enabled: true
+    zone: example.com
+  challenge:
+    provider:
+      name: dnspod
+      secret_id: "file:/run/secrets/dnspod-secret-id"
+      secret_key: "file:/run/secrets/dnspod-secret-key"
+```
+
+The offline configuration check validates the settings. Headscale reads the credential files at startup.
+
+Headscale creates TXT records on the default line and deletes each record by its DNSPod record ID. It uses a TTL of at
+least 600 seconds, the [minimum on DNSPod's free plan](https://cloud.tencent.com/document/product/302/9072). The first
+challenge can proceed after its TXT record propagates. A later challenge for the same name can wait about ten minutes for
+the CA's DNS cache to expire, for example when it validates two values in a wildcard order.
+
 ### Porkbun
 
 1. Create an API key in the Porkbun [API access](https://porkbun.com/account/api) settings. Note the API key and the

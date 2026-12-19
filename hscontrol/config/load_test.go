@@ -3736,6 +3736,42 @@ dns:
 			wantIsolates: "laptop.ts.example.com",
 		},
 		{
+			name: "DNSPod loads a secret file and overrides the ID from the environment",
+			yaml: base + `  certificates:
+    enabled: true
+    zone: example.com
+  challenge:
+    provider:
+      name: dnspod
+      secret_id: "file:/nonexistent/overridden-id"
+      secret_key: "file:` + secret + `"
+`,
+			//nolint:gosec // Test credential.
+			env: map[string]string{
+				"HEADSCALE_DNS_CHALLENGE_PROVIDER_SECRET_ID": "dns-env-id",
+			},
+			wantZone:     "example.com",
+			wantProvider: "*dns.dnsPod",
+		},
+		{
+			name: "DNSPod requires a secret ID",
+			yaml: base + `  challenge:
+    provider:
+      name: dnspod
+      secret_key: marker-secret-key
+`,
+			wantErr: "dnspod: missing secret_id",
+		},
+		{
+			name: "DNSPod requires a secret key",
+			yaml: base + `  challenge:
+    provider:
+      name: dnspod
+      secret_id: marker-secret-id
+`,
+			wantErr: "dnspod: missing secret_key",
+		},
+		{
 			name: "cloudflare without api_token",
 			yaml: base + `  challenge:
     provider:
