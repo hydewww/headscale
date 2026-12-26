@@ -105,13 +105,23 @@ func NewChallenges(
 	resolvers []string,
 	propagationTimeout time.Duration,
 ) *Challenges {
+	zone = fqdn(zone)
+	checker := newTXTChecker(resolvers, propagationTimeout)
+
+	wait := checker.wait
+	if _, ok := provider.(*dnsPod); ok {
+		wait = func(ctx context.Context, name, value string) error {
+			return checker.waitForTXT(ctx, name, value, zone)
+		}
+	}
+
 	return &Challenges{
 		provider: provider,
-		zone:     fqdn(zone),
+		zone:     zone,
 		// A value must outlive its own wait and hold, or it is deleted
 		// while Present still waits on it, and its hold with it.
 		lifetime: challengeLifetime + propagationTimeout,
-		wait:     newTXTChecker(resolvers, propagationTimeout).wait,
+		wait:     wait,
 		values:   make(map[challengeKey]*challengeValue),
 		waiting:  make(map[uint64]int),
 	}

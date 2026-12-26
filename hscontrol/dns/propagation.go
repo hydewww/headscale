@@ -64,6 +64,13 @@ func AwaitTXT(
 // it with value; for a CNAME, the chain's last name takes fqdn's place.
 // A timeout of zero disables the check.
 func (c txtChecker) wait(ctx context.Context, fqdn, value string) error {
+	return c.waitForTXT(ctx, fqdn, value, "")
+}
+
+// waitForTXT uses zone when the provider writes directly into it. A recursive
+// lookup can still synthesize or cache a wildcard CNAME while the record is
+// propagating, redirecting a check away from the name being published.
+func (c txtChecker) waitForTXT(ctx context.Context, fqdn, value, zone string) error {
 	if c.timeout <= 0 {
 		return nil
 	}
@@ -75,21 +82,25 @@ func (c txtChecker) wait(ctx context.Context, fqdn, value string) error {
 
 	recursive := resolverAt(c.resolvers...)
 
-	target, err := c.cnameTarget(ctx, recursive, fqdn)
-	if err != nil {
-		return err
+	if zone == "" {
+		target, err := c.cnameTarget(ctx, recursive, fqdn)
+		if err != nil {
+			return err
+		}
+
+		if target != fqdn {
+			log.Debug().
+				Str("fqdn", fqdn).
+				Str("target", target).
+				Msg("ACME challenge delegated by CNAME")
+
+			fqdn = target
+		}
+
+		zone = fqdn
 	}
 
-	if target != fqdn {
-		log.Debug().
-			Str("fqdn", fqdn).
-			Str("target", target).
-			Msg("ACME challenge delegated by CNAME")
-
-		fqdn = target
-	}
-
-	nameservers, err := nameserversOf(ctx, recursive, fqdn)
+	nameservers, err := nameserversOf(ctx, recursive, zone)
 	if err != nil {
 		return fmt.Errorf("looking up nameservers of %s: %w", fqdn, c.via(err))
 	}
