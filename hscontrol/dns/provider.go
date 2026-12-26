@@ -78,6 +78,10 @@ var providers = map[string]struct {
 		build:    func() Provider { return new(digitalocean.Provider) },
 		required: []string{"auth_token"},
 	},
+	"dnspod": {
+		build:    func() Provider { return newDNSPod() },
+		required: []string{"secret_id", "secret_key"},
+	},
 	"gigahost": {
 		build:    func() Provider { return new(gigahost.Provider) },
 		required: []string{"api_key"},

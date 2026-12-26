@@ -21,6 +21,7 @@ It also has many breaking changes: the command line is new, the configuration is
 - Tagged nodes reconnect on shared devices with single-use auth keys. [#3883](https://github.com/juanfont/headscale/pull/3883)
 - Headscale accepts OIDC ID tokens signed with ML-DSA-44, ML-DSA-65 or ML-DSA-87 when the provider advertises the algorithm. [#3699](https://github.com/juanfont/headscale/pull/3699)
 - Building Headscale from source requires Go 1.27.5 or newer. [#3699](https://github.com/juanfont/headscale/pull/3699)
+- Headscale now supports DNSPod for ACME DNS-01 challenges. [#1](https://github.com/hydewww/headscale/pull/1)
 
 **Changed since 0.30.0-alpha.1**
 
@@ -957,7 +958,7 @@ $ hs-authkey alice --expiry 48h
 
 `tailscale cert` and HTTPS with `tailscale serve` now work. Headscale publishes
 the ACME DNS-01 challenge through a built-in DNS provider: `acmedns`,
-`cloudflare`, `digitalocean`, `gigahost`, `googleclouddns`, `hetzner`, `ovh`, `porkbun`, `powerdns` or `rfc2136`. `dns.base_domain` must be a public domain you control. [#3554](https://github.com/juanfont/headscale/pull/3554) [#3711](https://github.com/juanfont/headscale/pull/3711) [#3784](https://github.com/juanfont/headscale/pull/3784) [#3807](https://github.com/juanfont/headscale/pull/3807) [#3811](https://github.com/juanfont/headscale/pull/3811)
+`cloudflare`, `digitalocean`, `dnspod`, `gigahost`, `googleclouddns`, `hetzner`, `ovh`, `porkbun`, `powerdns` or `rfc2136`. `dns.base_domain` must be a public domain you control. [#3554](https://github.com/juanfont/headscale/pull/3554) [#3711](https://github.com/juanfont/headscale/pull/3711) [#3784](https://github.com/juanfont/headscale/pull/3784) [#3807](https://github.com/juanfont/headscale/pull/3807) [#3811](https://github.com/juanfont/headscale/pull/3811)
 
 ### Remote client updates
 
