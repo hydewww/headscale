@@ -176,6 +176,66 @@ func TestChallengesHoldsNewValueForCACache(t *testing.T) {
 	})
 }
 
+type longTTLProvider struct{ dnstest.Provider }
+
+func (p *longTTLProvider) AppendRecords(
+	ctx context.Context,
+	zone string,
+	records []libdns.Record,
+) ([]libdns.Record, error) {
+	for i, record := range records {
+		rr := record.RR()
+		rr.TTL = dnsPodMinTTL
+		records[i] = rr
+	}
+
+	return p.Provider.AppendRecords(ctx, zone, records)
+}
+
+func TestChallengesLongTTL(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := new(longTTLProvider)
+		c := NewChallenges(p, testZone, nil, 0)
+		start := time.Now()
+
+		require.NoError(t, c.Present(t.Context(), testOwner, testName, "first"))
+		assert.Equal(t, start, time.Now())
+
+		second := make(chan error, 1)
+		go func() { second <- c.Present(t.Context(), testOwner, testName, "second") }()
+
+		synctest.Wait()
+
+		third := make(chan error, 1)
+		go func() { third <- c.Present(t.Context(), testOwner, testName, "third") }()
+
+		synctest.Wait()
+
+		//nolint:forbidigo // synctest fake clock
+		time.Sleep(dnsPodMinTTL)
+		synctest.Wait()
+		assert.ElementsMatch(t, []string{"first", "second", "third"}, p.Values(testName))
+		assert.Empty(t, second)
+		assert.Empty(t, third)
+
+		require.NoError(t, <-second)
+
+		cacheWindow := dnsPodMinTTL + caLookupDelay
+		assert.Equal(t, start.Add(cacheWindow), time.Now())
+		assert.Contains(t, p.Values(testName), "second")
+		assert.Empty(t, third)
+
+		require.NoError(t, <-third)
+		assert.Equal(t, start.Add(2*cacheWindow), time.Now())
+		assert.Contains(t, p.Values(testName), "third")
+
+		//nolint:forbidigo // synctest fake clock
+		time.Sleep(cacheWindow)
+		synctest.Wait()
+		assert.Empty(t, p.Values(testName))
+	})
+}
+
 // TestChallengesResendKeepsHold pins that resending a value while its hold
 // is pending does not cut the hold short.
 func TestChallengesResendKeepsHold(t *testing.T) {

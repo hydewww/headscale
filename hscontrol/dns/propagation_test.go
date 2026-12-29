@@ -24,6 +24,8 @@ type fakeNameserver struct {
 	mu    sync.Mutex
 	txt   map[string][]string
 	cname map[string]string
+	// staleCNAME simulates alias answers cached only for address and CNAME queries.
+	staleCNAME string
 	// hideFor makes the first n TXT queries miss, like a nameserver that
 	// has not caught up yet.
 	hideFor atomic.Int32
@@ -46,6 +48,10 @@ func (f *fakeNameserver) ServeDNS(w mdns.ResponseWriter, r *mdns.Msg) {
 
 	f.mu.Lock()
 	target, alias := f.cname[q.Name]
+	if q.Name == testName && f.staleCNAME != "" &&
+		(q.Qtype == mdns.TypeCNAME || q.Qtype == mdns.TypeA || q.Qtype == mdns.TypeAAAA) {
+		target, alias = f.staleCNAME, true
+	}
 	f.mu.Unlock()
 
 	if alias {
@@ -210,6 +216,26 @@ func TestTXTCheckerFollowsCNAMEChain(t *testing.T) {
 
 	err = c.wait(context.Background(), testName, "value")
 	require.ErrorIs(t, err, errCNAMEChain)
+}
+
+func TestDNSPodWaitIgnoresStaleWildcardCNAME(t *testing.T) {
+	c, ns1, ns2 := startNameservers(t)
+
+	const target = "home." + testZone
+
+	ns1.mu.Lock()
+	ns1.staleCNAME = target
+	ns1.mu.Unlock()
+
+	ns1.set("value")
+	ns2.set("value")
+
+	ctx := t.Context()
+	got, err := c.cnameTarget(ctx, resolverAt(c.resolvers...), testName)
+	require.NoError(t, err)
+	require.Equal(t, target, got)
+
+	require.NoError(t, c.waitForTXT(ctx, testName, "value", testZone))
 }
 
 func TestTXTCheckerErrorNamesResolvers(t *testing.T) {

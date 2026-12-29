@@ -336,6 +336,17 @@ var redactTests = []struct {
 		shown:    []string{"cloudflare"},
 	},
 	{
+		name: "DNSPod credentials",
+		//nolint:gosec // Test credentials.
+		provider: map[string]any{
+			"name":       "dnspod",
+			"secret_id":  "marker-dnspod-id",
+			"secret_key": "marker-dnspod-key",
+		},
+		hidden: []string{"marker-dnspod-id", "marker-dnspod-key"},
+		shown:  []string{"dnspod"},
+	},
+	{
 		name: "nested registration",
 		provider: map[string]any{"name": "acmedns", "config": map[string]any{
 			"laptop.example.com": map[string]any{

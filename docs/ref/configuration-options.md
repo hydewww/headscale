@@ -2278,6 +2278,7 @@ The DNS provider that writes challenge records: `name` selects it, the other key
 | `acmedns`        | `config`, `password`, `server_url`, `subdomain`, `username`         |
 | `cloudflare`     | `api_token`, `zone_token`                                           |
 | `digitalocean`   | `auth_token`                                                        |
+| `dnspod`         | `secret_id`, `secret_key`                                           |
 | `gigahost`       | `api_key`                                                           |
 | `googleclouddns` | `gcp_application_default`, `gcp_project`                            |
 | `hetzner`        | `api_token`                                                         |
